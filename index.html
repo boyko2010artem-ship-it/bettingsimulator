@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tennis Bet 5.1 PRO</title>
+
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-512.png">
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body{
+margin:0;
+font-family:-apple-system,BlinkMacSystemFont;
+background:#0f172a;
+color:white;
+padding-top:env(safe-area-inset-top);
+padding-bottom:env(safe-area-inset-bottom);
+}
+
+.header{
+background:#111827;
+padding:16px;
+display:flex;
+justify-content:space-between;
+align-items:center;
+font-weight:600;
+font-size:18px;
+}
+
+.container{
+padding:12px;
+max-width:900px;
+margin:auto;
+}
+
+.card{
+background:#1f2937;
+margin-bottom:16px;
+padding:16px;
+border-radius:20px;
+}
+
+button{
+width:100%;
+padding:14px;
+margin-top:10px;
+border:none;
+border-radius:14px;
+font-size:16px;
+font-weight:600;
+background:#22d3ee;
+color:black;
+}
+
+input{
+width:100%;
+padding:12px;
+border-radius:12px;
+border:none;
+margin-top:10px;
+font-size:16px;
+}
+
+canvas{
+background:#111;
+border-radius:20px;
+margin-top:16px;
+}
+
+.history{
+font-size:14px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="header">
+<span id="nickname">Игрок</span>
+<span id="balance">20000 ₽</span>
+</div>
+
+<div class="container">
+
+<div class="card">
+<input type="text" id="nickInput" placeholder="Введите ник">
+<button onclick="saveNick()">Сохранить профиль</button>
+</div>
+
+<div id="matches"></div>
+
+<canvas id="chart"></canvas>
+
+<div class="card history">
+<h3>История ставок</h3>
+<ul id="history"></ul>
+</div>
+
+</div>
+
+<script>
+
+if("serviceWorker" in navigator){
+navigator.serviceWorker.register("sw.js");
+}
+
+let balance=Number(localStorage.getItem("balance"))||20000;
+let nickname=localStorage.getItem("nick")||"Игрок";
+let history=[];
+let balanceHistory=[balance];
+
+document.getElementById("balance").innerText=balance+" ₽";
+document.getElementById("nickname").innerText=nickname;
+
+let matches=[
+{p1:"Alcaraz",p2:"Medvedev",o1:1.6,o2:2.3},
+{p1:"Sinner",p2:"Rune",o1:1.7,o2:2.1},
+{p1:"Tiafoe",p2:"Bellucci",o1:1.4,o2:2.8},
+{p1:"Baez",p2:"Garin",o1:1.5,o2:2.6},
+{p1:"Rublev",p2:"Tsitsipas",o1:1.8,o2:2.0}
+];
+
+function saveNick(){
+let n=document.getElementById("nickInput").value;
+if(n){
+localStorage.setItem("nick",n);
+document.getElementById("nickname").innerText=n;
+}
+}
+
+function render(){
+let c=document.getElementById("matches");
+c.innerHTML="";
+matches.forEach((m,i)=>{
+c.innerHTML+=`
+<div class="card">
+<b>${m.p1} (${m.o1}) vs ${m.p2} (${m.o2})</b>
+<input type="number" id="stake${i}" placeholder="Ставка">
+<button onclick="bet(${i},1)">П1</button>
+<button onclick="bet(${i},2)">П2</button>
+<button onclick="ai(${i})">AI шанс</button>
+</div>`;
+});
+}
+
+function ai(i){
+let m=matches[i];
+let prob1=(1/m.o1);
+let prob2=(1/m.o2);
+let total=prob1+prob2;
+prob1/=total;
+alert(`${m.p1}: ${(prob1*100).toFixed(1)}%\n${m.p2}: ${((1-prob1)*100).toFixed(1)}%`);
+}
+
+function bet(i,pick){
+let stake=Number(document.getElementById("stake"+i).value);
+if(!stake||stake>balance)return;
+
+let m=matches[i];
+let prob1=1/m.o1;
+let prob2=1/m.o2;
+let total=prob1+prob2;
+prob1/=total;
+
+balance-=stake;
+let winner=Math.random()<prob1?1:2;
+
+if(pick===winner){
+balance+=stake*(winner===1?m.o1:m.o2);
+history.unshift("✅ +" + stake);
+}else{
+history.unshift("❌ -" + stake);
+}
+
+balanceHistory.push(balance);
+update();
+}
+
+function update(){
+localStorage.setItem("balance",balance);
+document.getElementById("balance").innerText=balance+" ₽";
+
+let h=document.getElementById("history");
+h.innerHTML="";
+history.slice(0,10).forEach(i=>h.innerHTML+="<li>"+i+"</li>");
+
+chart.data.labels=balanceHistory;
+chart.data.datasets[0].data=balanceHistory;
+chart.update();
+}
+
+let ctx=document.getElementById("chart").getContext("2d");
+let chart=new Chart(ctx,{
+type:"line",
+data:{labels:balanceHistory,datasets:[{data:balanceHistory,borderColor:"#22d3ee"}]},
+options:{plugins:{legend:{display:false}},scales:{x:{display:false}}}
+});
+
+render();
+update();
+
+</script>
+
+</body>
+</html>
