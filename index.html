@@ -2,210 +2,288 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Tennis Bet 5.1 PRO</title>
-
-<link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#0f172a">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="apple-touch-icon" href="icon-512.png">
-
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Замковая Битва</title>
 
 <style>
 body{
 margin:0;
-font-family:-apple-system,BlinkMacSystemFont;
-background:#0f172a;
+background:#1a1a2e;
 color:white;
-padding-top:env(safe-area-inset-top);
-padding-bottom:env(safe-area-inset-bottom);
+font-family:Arial;
+text-align:center;
 }
 
-.header{
-background:#111827;
-padding:16px;
+h1{
+margin-top:15px;
+}
+
+.screen{
+display:none;
+padding:20px;
+}
+
+.active{
+display:block;
+}
+
+.player{
+width:40%;
+background:#16213e;
+padding:15px;
+border-radius:12px;
+}
+
+.game{
 display:flex;
-justify-content:space-between;
-align-items:center;
-font-weight:600;
-font-size:18px;
-}
-
-.container{
-padding:12px;
-max-width:900px;
-margin:auto;
-}
-
-.card{
-background:#1f2937;
-margin-bottom:16px;
-padding:16px;
-border-radius:20px;
+justify-content:space-around;
+margin-top:20px;
 }
 
 button{
-width:100%;
-padding:14px;
-margin-top:10px;
+padding:8px 12px;
+margin:5px;
 border:none;
-border-radius:14px;
-font-size:16px;
-font-weight:600;
-background:#22d3ee;
-color:black;
+border-radius:8px;
+background:#ffd700;
+font-weight:bold;
+cursor:pointer;
 }
 
-input{
-width:100%;
-padding:12px;
-border-radius:12px;
-border:none;
+.card{
+background:#0f3460;
+padding:6px;
+margin:4px;
+border-radius:8px;
+cursor:pointer;
+font-size:12px;
+}
+
+.weather{
 margin-top:10px;
-font-size:16px;
+font-size:18px;
 }
 
-canvas{
-background:#111;
-border-radius:20px;
-margin-top:16px;
+.fade{
+animation:fade 0.5s;
 }
 
-.history{
-font-size:14px;
+@keyframes fade{
+from{opacity:0}
+to{opacity:1}
 }
 </style>
 </head>
-
 <body>
 
-<div class="header">
-<span id="nickname">Игрок</span>
-<span id="balance">20000 ₽</span>
+<h1>🏰 Замковая Битва</h1>
+
+<div id="armySelect" class="screen active">
+<h2>Выберите армии</h2>
+<div>
+Игрок 1:
+<select id="army1"></select>
+</div>
+<div>
+Игрок 2:
+<select id="army2"></select>
+</div>
+<button onclick="startGame()">Начать битву</button>
 </div>
 
-<div class="container">
+<div id="gameScreen" class="screen">
+<div class="weather" id="weather">Погода: Ясно</div>
 
-<div class="card">
-<input type="text" id="nickInput" placeholder="Введите ник">
-<button onclick="saveNick()">Сохранить профиль</button>
+<div class="game">
+<div class="player" id="p1"></div>
+<div class="player" id="p2"></div>
 </div>
 
-<div id="matches"></div>
-
-<canvas id="chart"></canvas>
-
-<div class="card history">
-<h3>История ставок</h3>
-<ul id="history"></ul>
-</div>
-
+<div id="actions"></div>
 </div>
 
 <script>
 
-if("serviceWorker" in navigator){
-navigator.serviceWorker.register("sw.js");
+let currentPlayer = 0;
+let weather = "clear";
+let turn = 1;
+
+const weatherTypes = ["clear","rain","storm"];
+
+const armies = {
+ROMAN:{
+name:"Рим",
+cards:[
+{name:"Падение Карфагена",effect:(g,o)=>o.hp-=8},
+{name:"Testudo",effect:(g)=>g.walls+=2},
+{name:"Римские дороги",effect:(g)=>g.ap+=2}
+]
+},
+MONGOL:{
+name:"Монголы",
+cards:[
+{name:"Битва при Калке",effect:(g)=>g.ignoreWalls=true},
+{name:"Конные лучники",effect:(g,o)=>o.hp-=6},
+{name:"Осада Киева",effect:(g,o)=>o.hp-=5}
+]
+},
+ENGLISH:{
+name:"Англия",
+cards:[
+{name:"Азенкур",effect:(g,o)=>o.hp-=7},
+{name:"Длинный лук",effect:(g)=>g.damage+=3},
+{name:"Монахи",effect:(g)=>g.hp+=12}
+]
+},
+FRENCH:{
+name:"Франция",
+cards:[
+{name:"Жанна д’Арк",effect:(g)=>g.hp+=10},
+{name:"Орлеан",effect:(g)=>g.walls+=3},
+{name:"Кавалерия",effect:(g,o)=>o.hp-=6}
+]
+},
+VIKING:{
+name:"Викинги",
+cards:[
+{name:"Берсерки",effect:(g,o)=>{o.hp-=10;g.hp-=5}},
+{name:"Набег",effect:(g,o)=>o.hp-=9},
+{name:"Морской рейд",effect:(g)=>g.ap+=3}
+]
+},
+BYZANTINE:{
+name:"Византия",
+cards:[
+{name:"Греческий огонь",effect:(g,o)=>o.hp-=8},
+{name:"Феодосиевы стены",effect:(g)=>g.walls+=4},
+{name:"Дипломатия",effect:(g)=>g.hp+=10}
+]
+}
+};
+
+function createPlayer(armyKey){
+return{
+army:armyKey,
+hp:80,
+walls:0,
+ap:0,
+damage:8,
+ignoreWalls:false,
+cards:[...armies[armyKey].cards]
+};
 }
 
-let balance=Number(localStorage.getItem("balance"))||20000;
-let nickname=localStorage.getItem("nick")||"Игрок";
-let history=[];
-let balanceHistory=[balance];
+let players=[];
 
-document.getElementById("balance").innerText=balance+" ₽";
-document.getElementById("nickname").innerText=nickname;
-
-let matches=[
-{p1:"Alcaraz",p2:"Medvedev",o1:1.6,o2:2.3},
-{p1:"Sinner",p2:"Rune",o1:1.7,o2:2.1},
-{p1:"Tiafoe",p2:"Bellucci",o1:1.4,o2:2.8},
-{p1:"Baez",p2:"Garin",o1:1.5,o2:2.6},
-{p1:"Rublev",p2:"Tsitsipas",o1:1.8,o2:2.0}
-];
-
-function saveNick(){
-let n=document.getElementById("nickInput").value;
-if(n){
-localStorage.setItem("nick",n);
-document.getElementById("nickname").innerText=n;
+function populateArmies(){
+const select1=document.getElementById("army1");
+const select2=document.getElementById("army2");
+for(let key in armies){
+let opt1=new Option(armies[key].name,key);
+let opt2=new Option(armies[key].name,key);
+select1.add(opt1);
+select2.add(opt2);
 }
+}
+
+function startGame(){
+const a1=document.getElementById("army1").value;
+const a2=document.getElementById("army2").value;
+players=[createPlayer(a1),createPlayer(a2)];
+document.getElementById("armySelect").classList.remove("active");
+document.getElementById("gameScreen").classList.add("active");
+render();
 }
 
 function render(){
-let c=document.getElementById("matches");
-c.innerHTML="";
-matches.forEach((m,i)=>{
-c.innerHTML+=`
-<div class="card">
-<b>${m.p1} (${m.o1}) vs ${m.p2} (${m.o2})</b>
-<input type="number" id="stake${i}" placeholder="Ставка">
-<button onclick="bet(${i},1)">П1</button>
-<button onclick="bet(${i},2)">П2</button>
-<button onclick="ai(${i})">AI шанс</button>
-</div>`;
-});
+document.getElementById("p1").innerHTML=renderPlayer(players[0],1);
+document.getElementById("p2").innerHTML=renderPlayer(players[1],2);
+
+document.getElementById("actions").innerHTML=`
+<button onclick="attack()">Атака</button>
+<button onclick="buildWall()">Стена</button>
+<button onclick="heal()">Лечение</button>
+<button onclick="endTurn()">Конец хода</button>
+`;
 }
 
-function ai(i){
-let m=matches[i];
-let prob1=(1/m.o1);
-let prob2=(1/m.o2);
-let total=prob1+prob2;
-prob1/=total;
-alert(`${m.p1}: ${(prob1*100).toFixed(1)}%\n${m.p2}: ${((1-prob1)*100).toFixed(1)}%`);
+function renderPlayer(p,num){
+return`
+<h3>Игрок ${num} (${armies[p.army].name})</h3>
+HP: ${p.hp}<br>
+Стены: ${p.walls}<br>
+AP: ${p.ap}<br>
+<div>${p.cards.map((c,i)=>`<div class="card" onclick="useCard(${num-1},${i})">${c.name}</div>`).join("")}</div>
+`;
 }
 
-function bet(i,pick){
-let stake=Number(document.getElementById("stake"+i).value);
-if(!stake||stake>balance)return;
+function attack(){
+let atk=players[currentPlayer];
+let def=players[1-currentPlayer];
 
-let m=matches[i];
-let prob1=1/m.o1;
-let prob2=1/m.o2;
-let total=prob1+prob2;
-prob1/=total;
+let modifier=1;
+if(weather==="rain") modifier=0.8;
+if(weather==="storm") modifier=1.2;
 
-balance-=stake;
-let winner=Math.random()<prob1?1:2;
+let dmg=Math.floor(atk.damage*modifier);
 
-if(pick===winner){
-balance+=stake*(winner===1?m.o1:m.o2);
-history.unshift("✅ +" + stake);
-}else{
-history.unshift("❌ -" + stake);
-}
+if(!atk.ignoreWalls) dmg-=def.walls;
+if(dmg<1)dmg=1;
 
-balanceHistory.push(balance);
-update();
-}
+def.hp-=dmg;
+atk.ap++;
+atk.ignoreWalls=false;
 
-function update(){
-localStorage.setItem("balance",balance);
-document.getElementById("balance").innerText=balance+" ₽";
-
-let h=document.getElementById("history");
-h.innerHTML="";
-history.slice(0,10).forEach(i=>h.innerHTML+="<li>"+i+"</li>");
-
-chart.data.labels=balanceHistory;
-chart.data.datasets[0].data=balanceHistory;
-chart.update();
-}
-
-let ctx=document.getElementById("chart").getContext("2d");
-let chart=new Chart(ctx,{
-type:"line",
-data:{labels:balanceHistory,datasets:[{data:balanceHistory,borderColor:"#22d3ee"}]},
-options:{plugins:{legend:{display:false}},scales:{x:{display:false}}}
-});
-
+checkVictory();
 render();
-update();
+}
+
+function buildWall(){
+players[currentPlayer].walls++;
+render();
+}
+
+function heal(){
+players[currentPlayer].hp+=10;
+render();
+}
+
+function useCard(playerIndex,cardIndex){
+let p=players[playerIndex];
+let opponent=players[1-playerIndex];
+let card=p.cards.splice(cardIndex,1)[0];
+card.effect(p,opponent);
+render();
+}
+
+function endTurn(){
+turn++;
+currentPlayer=1-currentPlayer;
+changeWeather();
+render();
+}
+
+function changeWeather(){
+if(Math.random()<0.3){
+weather=weatherTypes[Math.floor(Math.random()*weatherTypes.length)];
+}else{
+weather="clear";
+}
+document.getElementById("weather").innerText=
+weather==="clear"?"Погода: Ясно":
+weather==="rain"?"Погода: Дождь 🌧":
+"Погода: Гроза ⛈";
+}
+
+function checkVictory(){
+if(players[0].hp<=0||players[1].hp<=0){
+alert("Победил Игрок "+(players[0].hp>0?1:2));
+location.reload();
+}
+}
+
+populateArmies();
 
 </script>
-
 </body>
 </html>
